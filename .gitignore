@@ -1,0 +1,52 @@
+# =========================
+# .NET / Visual Studio
+# =========================
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# =========================
+# Build outputs
+# =========================
+*.dll
+*.exe
+*.pdb
+
+# =========================
+# Runtime & temp files
+# =========================
+downloads/
+logs/
+*.tmp
+
+# =========================
+# Configuration secrets
+# =========================
+appsettings.json
+appsettings.*.json
+
+# =========================
+# yt-dlp / ffmpeg binaries (recommended)
+# =========================
+tools/
+
+# =========================
+# OS-specific
+# =========================
+.DS_Store
+Thumbs.db
+
+# =========================
+# Rider / VS Code
+# =========================
+.idea/
+.vscode/
+
+# =========================
+# Environment variables
+# =========================
+.env
