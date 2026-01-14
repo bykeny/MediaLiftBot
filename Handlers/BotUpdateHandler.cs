@@ -37,25 +37,66 @@ I will extract the audio and return an MP3 file.
         if (!message.Text.StartsWith("http"))
             return;
 
-        await bot.SendMessage(
+        // Send initial progress message
+        var progressMessage = await bot.SendMessage(
             message.Chat.Id,
-            "Downloading audio… please wait.",
+            "Downloading... 0%",
             cancellationToken: ct
         );
 
         string? filePath = null;
+        var lastUpdateTime = DateTime.UtcNow;
 
         try
         {
+            // Create progress reporter with throttling
+            var progressReporter = new Progress<MediaLiftBot.Models.DownloadProgress>(async progress =>
+            {
+                try
+                {
+                    var now = DateTime.UtcNow;
+                    // Throttle updates: minimum 2 seconds between updates
+                    if ((now - lastUpdateTime).TotalSeconds >= 2 || progress.Percentage == 100)
+                    {
+                        lastUpdateTime = now;
+                        await bot.EditMessageText(
+                            chatId: message.Chat.Id,
+                            messageId: progressMessage.MessageId,
+                            text: progress.ToString(),
+                            cancellationToken: ct
+                        );
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Ignore Telegram API errors during progress updates
+                    Console.WriteLine($"Progress update error: {ex.Message}");
+                }
+            });
+
             filePath = await YouTubeService.DownloadMp3Async(
                 message.Text,
+                message.Chat.Id,
+                progressReporter,
                 ct
             );
 
             var fileInfo = new FileInfo(filePath);
 
             if (fileInfo.Length > 50_000_000)
-                throw new Exception("File too large for Telegram.");
+                throw new Exception("File too large for Telegram (max 50MB).");
+
+            // Ensure final message shows completion
+            try
+            {
+                await bot.EditMessageText(
+                    chatId: message.Chat.Id,
+                    messageId: progressMessage.MessageId,
+                    text: "Download complete ✅\nSending file...",
+                    cancellationToken: ct
+                );
+            }
+            catch { /* Ignore */ }
 
             await using var stream = File.OpenRead(filePath);
 
@@ -64,19 +105,54 @@ I will extract the audio and return an MP3 file.
                 document: InputFile.FromStream(stream, fileInfo.Name),
                 cancellationToken: ct
             );
+
+            // Delete the progress message after successful send
+            try
+            {
+                await bot.DeleteMessage(
+                    chatId: message.Chat.Id,
+                    messageId: progressMessage.MessageId,
+                    cancellationToken: ct
+                );
+            }
+            catch { /* Ignore if deletion fails */ }
         }
         catch (Exception ex)
         {
-            await bot.SendMessage(
-                message.Chat.Id,
-                $"Error: {ex.Message}",
-                cancellationToken: ct
-            );
+            // Update progress message to show error
+            try
+            {
+                await bot.EditMessageText(
+                    chatId: message.Chat.Id,
+                    messageId: progressMessage.MessageId,
+                    text: $"❌ Error: {ex.Message}",
+                    cancellationToken: ct
+                );
+            }
+            catch
+            {
+                // If edit fails, send new error message
+                await bot.SendMessage(
+                    message.Chat.Id,
+                    $"❌ Error: {ex.Message}",
+                    cancellationToken: ct
+                );
+            }
         }
         finally
         {
+            // Clean up downloaded file
             if (filePath != null && File.Exists(filePath))
-                File.Delete(filePath);
+            {
+                try
+                {
+                    File.Delete(filePath);
+                }
+                catch { /* Ignore cleanup errors */ }
+            }
+
+            // Clean up user's download folder
+            YouTubeService.CleanupUserFolder(message.Chat.Id);
         }
     }
 
