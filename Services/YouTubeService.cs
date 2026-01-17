@@ -23,6 +23,8 @@ public static partial class YouTubeService
 
         var args =
             $"-x --audio-format mp3 " +
+            $"--embed-metadata " +
+            $"--embed-thumbnail " +
             $"--ffmpeg-location tools " +
             $"--no-playlist " +
             $"--newline " +  // Force progress on new lines for easier parsing
